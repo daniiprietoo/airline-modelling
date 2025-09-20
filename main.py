@@ -1,10 +1,7 @@
-import os 
 from db.connection import get_connection
-from dotenv import load_dotenv
+from utils.utils import get_db_url
 
-load_dotenv()
-
-DB_URL = f"mysql+mysqlconnector://{os.getenv('DB_USER')}:{os.getenv('DB_PASSWORD')}@{os.getenv('DB_HOST')}/{os.getenv('DB_NAME')}"
+DB_URL = get_db_url()
 
 def main():
     connection = get_connection(DB_URL)
@@ -13,3 +10,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
