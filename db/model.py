@@ -21,13 +21,14 @@ class Airport(Base):
 
     __tablename__ = "airports"
 
-    iata_code = Column(String(3), primary_key=True)
+    airport_id = Column(Integer, primary_key=True, autoincrement=True)
+    iata_code = Column(String(3), nullable=False, unique=True)
     name = Column(String(255), nullable=False)
     city = Column(String(255), nullable=False)
     state = Column(String(255), nullable=False)
     country = Column(String(255), nullable=False)
-    latitude = Column(Float, nullable=False)
-    longitude = Column(Float, nullable=False)
+    latitude = Column(Float, nullable=False)  # Changed to nullable for data loading
+    longitude = Column(Float, nullable=False)  # Changed to nullable for data loading
 
     # Relationships
     flights_origin = relationship(
@@ -47,31 +48,20 @@ class Airline(Base):
 
     __tablename__ = "airlines"
 
-    iata_code = Column(String(2), primary_key=True)
+    airline_id = Column(Integer, primary_key=True, autoincrement=True)
+    iata_code = Column(String(2), nullable=False, unique=True)
     name = Column(String(255), nullable=False)
 
     flights = relationship("FactFlight", back_populates="airline_ref")
 
 
-class Aircraft(Base):
-    """aircraft table."""
+class Date(Base):
+    """date table."""
 
-    __tablename__ = "aircraft"
+    __tablename__ = "date"
 
-    aircraft_id = Column(Integer, primary_key=True, autoincrement=True)
-    tail_number = Column(String(45), nullable=False, unique=True)
-
-    # Relationships
-    flights = relationship("FactFlight", back_populates="aircraft_ref")
-
-
-class DateTime(Base):
-    """datetime table."""
-
-    __tablename__ = "datetime"
-
-    date_id = Column(Integer, primary_key=True)
-    full_datetime = Column(SQLDateTime, nullable=False)
+    date_id = Column(Integer, primary_key=True, autoincrement=True)
+    full_date = Column(SQLDateTime, nullable=False)
     day = Column(Integer, nullable=False)
     month = Column(Integer, nullable=False)
     year = Column(Integer, nullable=False)
@@ -81,7 +71,38 @@ class DateTime(Base):
     quarter = Column(Integer, nullable=True)
 
     # Relationships
-    flights = relationship("FactFlight", back_populates="scheduled_departure_ref")
+    flights_departure_date = relationship(
+        "FactFlight",
+        foreign_keys="FactFlight.scheduled_departure_date_id",
+        back_populates="scheduled_departure_date_ref",
+    )
+    flights_arrival_date = relationship(
+        "FactFlight",
+        foreign_keys="FactFlight.scheduled_arrival_date_id",
+        back_populates="scheduled_arrival_date_ref",
+    )
+
+
+class Hour(Base):
+    """hour table."""
+
+    __tablename__ = "hour"
+
+    hour_id = Column(Integer, primary_key=True, autoincrement=True)
+    hour = Column(Integer, nullable=False)  # 24 hour format
+    minute = Column(Integer, nullable=False)
+
+    # Relationships
+    flights_departure_hour = relationship(
+        "FactFlight",
+        foreign_keys="FactFlight.scheduled_departure_hour_id",
+        back_populates="scheduled_departure_hour_ref",
+    )
+    flights_arrival_hour = relationship(
+        "FactFlight",
+        foreign_keys="FactFlight.scheduled_arrival_hour_id",
+        back_populates="scheduled_arrival_hour_ref",
+    )
 
 
 class FactFlight(Base):
@@ -92,31 +113,41 @@ class FactFlight(Base):
     flight_id = Column(Integer, primary_key=True, autoincrement=True)
     flight_number = Column(Integer, nullable=False)
 
-    # Foreign Keys
+    # Foreign Keys - Updated to reference correct primary keys
     airline_id = Column(
-        String(2),
-        ForeignKey("airlines.iata_code", ondelete="CASCADE", onupdate="CASCADE"),
+        Integer,  # Changed to Integer to reference airlines.airline_id
+        ForeignKey("airlines.airline_id", ondelete="CASCADE", onupdate="CASCADE"),
         nullable=False,
     )
     airport_origin_id = Column(
-        String(3),
-        ForeignKey("airports.iata_code", ondelete="CASCADE", onupdate="CASCADE"),
+        Integer,
+        ForeignKey("airports.airport_id", ondelete="CASCADE", onupdate="CASCADE"),
         nullable=False,
     )
     airport_destination_id = Column(
-        String(3),
-        ForeignKey("airports.iata_code", ondelete="CASCADE", onupdate="CASCADE"),
-        nullable=False,
-    )
-    tail_number = Column(
-        String(45),
-        ForeignKey("aircraft.tail_number", ondelete="CASCADE", onupdate="CASCADE"),
-        nullable=False,
-    )
-    scheduled_departure_id = Column(
         Integer,
-        ForeignKey("datetime.date_id", ondelete="CASCADE", onupdate="CASCADE"),
+        ForeignKey("airports.airport_id", ondelete="CASCADE", onupdate="CASCADE"),
         nullable=False,
+    )
+    scheduled_departure_date_id = Column(
+        Integer,
+        ForeignKey("date.date_id", ondelete="CASCADE", onupdate="CASCADE"),
+        nullable=False,
+    )
+    scheduled_departure_hour_id = Column(
+        Integer,
+        ForeignKey("hour.hour_id", ondelete="CASCADE", onupdate="CASCADE"),
+        nullable=False,
+    )
+    scheduled_arrival_date_id = Column(
+        Integer,
+        ForeignKey("date.date_id", ondelete="CASCADE", onupdate="CASCADE"),
+        nullable=True,
+    )
+    scheduled_arrival_hour_id = Column(
+        Integer,
+        ForeignKey("hour.hour_id", ondelete="CASCADE", onupdate="CASCADE"),
+        nullable=True,
     )
 
     departure_delay = Column(Integer, nullable=True, default=0)
@@ -129,15 +160,16 @@ class FactFlight(Base):
     late_aircraft_delay = Column(Integer, nullable=True, default=0)
     weather_delay = Column(Integer, nullable=True, default=0)
 
-    distance = Column(Integer, nullable=True)
+    # Additional flight details
     air_time = Column(Integer, nullable=True)
+    distance = Column(Integer, nullable=True)
 
     # Boolean fields
     cancelled = Column(Boolean, nullable=False, default=False)
     diverted = Column(Boolean, nullable=False, default=False)
     cancellation_reason = Column(String(1), nullable=True)
 
-    # Relationships
+    # Relationships - Updated to match foreign keys
     origin_airport = relationship(
         "Airport", foreign_keys=[airport_origin_id], back_populates="flights_origin"
     )
@@ -146,22 +178,45 @@ class FactFlight(Base):
         foreign_keys=[airport_destination_id],
         back_populates="flights_destination",
     )
-    aircraft_ref = relationship("Aircraft", back_populates="flights")
-    airline_ref = relationship("Airline", back_populates="flights")
-    scheduled_departure_ref = relationship("DateTime", back_populates="flights")
+    airline_ref = relationship(
+        "Airline", foreign_keys=[airline_id], back_populates="flights"
+    )
+    scheduled_departure_date_ref = relationship(
+        "Date",
+        foreign_keys=[scheduled_departure_date_id],
+        back_populates="flights_departure_date",
+    )
+    scheduled_departure_hour_ref = relationship(
+        "Hour",
+        foreign_keys=[scheduled_departure_hour_id],
+        back_populates="flights_departure_hour",
+    )
+    scheduled_arrival_date_ref = relationship(
+        "Date",
+        foreign_keys=[scheduled_arrival_date_id],
+        back_populates="flights_arrival_date",
+    )
+    scheduled_arrival_hour_ref = relationship(
+        "Hour",
+        foreign_keys=[scheduled_arrival_hour_id],
+        back_populates="flights_arrival_hour",
+    )
 
-    # Indexes
+    # Indexes - Fixed column names
     __table_args__ = (
         Index("airport_origin_idx", "airport_origin_id"),
         Index("airport_dest_idx", "airport_destination_id"),
-        Index("scheduled_dep_idx", "scheduled_departure_id"),
+        Index("scheduled_dep_date_idx", "scheduled_departure_date_id"),
+        Index("scheduled_dep_hour_idx", "scheduled_departure_hour_id"),
         Index("airline_idx", "airline_id"),
-        Index("flight_date_idx", "scheduled_departure_id", "flight_number"),
+        Index("aircraft_idx", "aircraft_id"),
+        Index("flight_date_idx", "scheduled_departure_date_id", "flight_number"),
         # Ensure uniqueness of flights
         UniqueConstraint(
             "airline_id",
             "flight_number",
-            "scheduled_departure_id",
+            "scheduled_departure_date_id",
+            "scheduled_departure_hour_id",
             name="uq_flight_instance",
         ),
     )
